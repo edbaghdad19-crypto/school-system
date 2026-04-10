@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>University School System</title>
+
+    <script type="module">
+
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import {
+        getAuth,
+        signInWithEmailAndPassword,
+        createUserWithEmailAndPassword,
+        signOut
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+
+    import {
+        getFirestore,
+        collection,
+        addDoc,
+        onSnapshot
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    // 🔥 FIREBASE CONFIG
+    const firebaseConfig = {
+        apiKey: "YOUR_API_KEY",
+        authDomain: "YOUR_PROJECT.firebaseapp.com",
+        projectId: "YOUR_PROJECT_ID",
+        storageBucket: "YOUR_PROJECT.appspot.com",
+        messagingSenderId: "XXXX",
+        appId: "XXXX"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const today = new Date().toISOString().split("T")[0];
+
+    let currentUser = null;
+
+    // ---------------- ADMIN LOGIN ----------------
+    window.adminLogin = function () {
+        let email = document.getElementById("adminEmail").value;
+        let pass = document.getElementById("adminPass").value;
+
+        signInWithEmailAndPassword(auth, email, pass)
+            .then(user => {
+                currentUser = user.user;
+                document.getElementById("loginBox").style.display = "none";
+                document.getElementById("adminPanel").style.display = "block";
+                loadStudents();
+            })
+            .catch(err => alert(err.message));
+    }
+
+    window.adminSignup = function () {
+        let email = document.getElementById("adminEmail").value;
+        let pass = document.getElementById("adminPass").value;
+
+        createUserWithEmailAndPassword(auth, email, pass)
+            .then(() => alert("Admin created"))
+            .catch(err => alert(err.message));
+    }
+
+    window.logout = function () {
+        signOut(auth);
+        location.reload();
+    }
+
+    // ---------------- ADD STUDENT ----------------
+    window.addStudent = async function () {
+        let name = document.getElementById("name").value;
+        let matric = document.getElementById("matric").value;
+
+        if (!name || !matric) return;
+
+        await addDoc(collection(db, "students"), {
+            name: name,
+            matric: matric
+        });
+
+        document.getElementById("name").value = "";
+        document.getElementById("matric").value = "";
+    }
+
+    // ---------------- MARK ATTENDANCE (DAILY) ----------------
+    window.markAttendance = async function (studentId, matric, status) {
+
+        await addDoc(collection(db, "attendance"), {
+            studentId: studentId,
+            matric: matric,
+            status: status,
+            date: today
+        });
+    }
+
+    // ---------------- LOAD STUDENTS ----------------
+    function loadStudents() {
+        onSnapshot(collection(db, "students"), (snapshot) => {
+
+            onSnapshot(collection(db, "attendance"), (attSnap) => {
+
+                let list = document.getElementById("list");
+                list.innerHTML = "";
+
+                snapshot.forEach(stu => {
+
+                    let s = stu.data();
+
+                    let already = false;
+                    let status = "Not Marked";
+
+                    attSnap.forEach(a => {
+                        let ad = a.data();
+                        if (ad.matric === s.matric && ad.date === today) {
+                            already = true;
+                            status = ad.status;
+                        }
+                    });
+
+                    list.innerHTML += `
+                        <div style="display:flex;justify-content:space-between;padding:10px;border:1px solid #ddd;margin:5px;">
+                            <span>${s.name} (${s.matric}) - <b>${status}</b></span>
+                            <div>
+                                <button onclick="markAttendance('${stu.id}','${s.matric}','Present')" ${already ? 'disabled' : ''}>P</button>
+                                <button onclick="markAttendance('${stu.id}','${s.matric}','Absent')" ${already ? 'disabled' : ''}>A</button>
+                            </div>
+                        </div>
+                    `;
+                });
+            });
+        });
+    }
+
+    </script>
+
+    <style>
+        body { font-family: Arial; background:#f2f2f2; text-align:center; }
+        .box { width:90%; max-width:500px; margin:auto; background:white; padding:20px; margin-top:20px; border-radius:10px; }
+        input, button { padding:10px; margin:5px; width:90%; }
+        button { background:blue; color:white; border:none; cursor:pointer; }
+        button:disabled { background:gray; }
+        #adminPanel { display:none; }
+    </style>
+</head>
+<body>
+
+<div class="box" id="loginBox">
+    <h2>🔐 Admin Login</h2>
+
+    <input id="adminEmail" placeholder="Admin Email">
+    <input id="adminPass" type="password" placeholder="Password">
+
+    <button onclick="adminLogin()">Login</button>
+    <button onclick="adminSignup()">Create Admin</button>
+</div>
+
+<div class="box" id="adminPanel">
+    <h2>🏫 University Dashboard</h2>
+
+    <button onclick="logout()" style="background:red;">Logout</button>
+
+    <h3>➕ Add Student</h3>
+    <input id="name" placeholder="Student Name">
+    <input id="matric" placeholder="Matric Number">
+    <button onclick="addStudent()">Add Student</button>
+
+    <h3>📅 Today's Attendance</h3>
+    <p>Today: <b>${new Date().toDateString()}</b></p>
+
+    <div id="list"></div>
+</div>
+
+</body>
+</html>
